@@ -47,8 +47,8 @@ class MultiHeadAttention(nn.Module):
         self.out_proj = nn.Linear(output_dim, output_dim)
         self.dropout = nn.Dropout(dropout_rate)
 
-        self.register_buffer(
-            'mask', 
+        self.register_buffer(       # the mask is conceptually part of the Module but not an optimizable parameter, registering it 
+            'mask',                 # as a buffer allows us to move the module between devices without managing the mask separately 
             torch.triu(torch.ones(context_length, context_length, dtype=torch.bool), diagonal=1)
         )
     
@@ -59,10 +59,12 @@ class MultiHeadAttention(nn.Module):
         keys = self.W_key(x)
         values = self.W_value(x)
 
+        ## Here we reshape the tensors to separate the each attention head
         queries = queries.view(b, num_tokens, self.num_heads, self.head_dim)
         keys = keys.view(b, num_tokens, self.num_heads, self.head_dim)
         values = values.view(b, num_tokens, self.num_heads, self.head_dim)
 
+        ## Transpose is needed for batched operations to work
         queries = queries.transpose(1, 2)
         keys = keys.transpose(1, 2)     # [batch, num_head, num_tokens, head_dim]
         values = values.transpose(1, 2)
@@ -77,6 +79,6 @@ class MultiHeadAttention(nn.Module):
 
         context_vec = (self.dropout(attn_weights) @ values).transpose(1, 2)     # batched matrix multiplication
         context_vec = context_vec.reshape(b, num_tokens, self.output_dim)
-        context_vec = self.out_proj(context_vec)
+        context_vec = self.out_proj(context_vec)    # we use an output projection to integrate the representations of the different attention heads
 
         return context_vec
