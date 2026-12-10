@@ -1,16 +1,21 @@
 from src.dataset import create_dataloader, GPTDatasetV1
 from src.embedding import EmbeddingLayer
-from src.attention import CausalAttention
+from src.attention import MultiHeadAttention
 
 import os
 import urllib.request
 
+import torch
+
+torch.manual_seed(123)
 
 if __name__ == "__main__":
 
     file = "./data/the-verdict.txt"
-    max_length = 4
-    output_dim = 256
+    max_length = 1024
+    output_dim = 768
+    batch_size = 4
+    num_heads = 12
 
     if not os.path.isfile(file):
         url = ("https://raw.githubusercontent.com/rasbt/"
@@ -22,11 +27,12 @@ if __name__ == "__main__":
     with open(file, "r", encoding="utf-8") as f:
         raw_text = f.read()
 
+
     dataloader = create_dataloader(
         text=raw_text,
         max_length=max_length,
-        stride=4,
-        batch_size=8,
+        stride=max_length,
+        batch_size=batch_size,
         drop_last=True,
         shuffle=False,
         num_workers=0
@@ -38,13 +44,14 @@ if __name__ == "__main__":
         output_dim=output_dim
     )
 
-    attn_layer = CausalAttention(
+    attn_layer = MultiHeadAttention(
         context_length=max_length,
+        num_heads=num_heads,
         input_dim=output_dim,
         output_dim=output_dim,
     )
 
-
+    #print(dataloader.dataset)
     data_iter = iter(dataloader)
     inputs, targets = next(data_iter)
 
