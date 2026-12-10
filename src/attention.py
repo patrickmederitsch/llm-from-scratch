@@ -33,6 +33,14 @@ class CausalAttention(nn.Module):
         return context_vectors
 
 class MultiHeadAttention(nn.Module):
+    """
+    Conceptually thinking of the attention mechanism as dynamic information routing.
+    Even though the weights are fixed at inference time, the representations of the tokens
+    change based on the context. The different weight matrices in the attention mechanism and the different heads
+    enable the model to conceptually focus on different aspects of how to process information and how to represent information.
+    This gives the model a lot of flexibility. For what tasks the different weight matrices are exactly optimized is a different question.
+    Still it is impressive, that giving the model so much flexibility, it is able to organize itself in a way to utilize it and learn its task. 
+    """
     def __init__(self, context_length, num_heads, input_dim, output_dim, qkv_bias=False, dropout_rate=0.5):
         super().__init__()
         assert (output_dim % num_heads == 0), "output_dim must be a multiple of num_heads"
