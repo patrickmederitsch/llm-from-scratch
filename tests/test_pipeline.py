@@ -11,17 +11,51 @@ import torch.nn as nn
 
 torch.manual_seed(123)
 
-GPT_CONFIG_124M = {
-    "vocab_size": 50257,    # Vocabulary size
-    "context_length": 1024, # Context length
-    "emb_dim": 768,         # Embedding dimension
-    "n_heads": 12,          # Number of attention heads
-    "n_layers": 12,         # Number of layers
-    "drop_rate": 0.1,       # Dropout rate
-    "qkv_bias": False       # Query-Key-Value bias
+CONFIG_GPT_SMALL = {
+    "name": "GPT-2 small",
+    "vocab_size": 50257,        # Vocabulary size
+    "context_length": 1024,     # Context length
+    "emb_dim": 768,             # Embedding dimension
+    "n_heads": 12,              # Number of attention heads
+    "n_layers": 12,             # Number of layers
+    "drop_rate": 0.1,           # Dropout rate
+    "qkv_bias": False           # Query-Key-Value bias
 }
 
-class DummyGPTModel(nn.Module):
+CONFIG_GPT_MEDIUM = {
+    "name": "GPT-2 medium",
+    "vocab_size": 50257,        # Vocabulary size
+    "context_length": 1024,     # Context length
+    "emb_dim": 1024,            # Embedding dimension
+    "n_heads": 16,              # Number of attention heads
+    "n_layers": 24,             # Number of layers
+    "drop_rate": 0.1,           # Dropout rate
+    "qkv_bias": False           # Query-Key-Value bias
+}
+
+CONFIG_GPT_LARGE = {
+    "name": "GPT-2 large",
+    "vocab_size": 50257,        # Vocabulary size
+    "context_length": 1024,     # Context length
+    "emb_dim": 1280,            # Embedding dimension
+    "n_heads": 20,              # Number of attention heads
+    "n_layers": 36,             # Number of layers
+    "drop_rate": 0.1,           # Dropout rate
+    "qkv_bias": False           # Query-Key-Value bias
+}
+
+CONFIG_GPT_XL = {
+    "name": "GPT-2 XL",
+    "vocab_size": 50257,        # Vocabulary size
+    "context_length": 1024,     # Context length
+    "emb_dim": 1600,            # Embedding dimension
+    "n_heads": 25,              # Number of attention heads
+    "n_layers": 48,             # Number of layers
+    "drop_rate": 0.1,           # Dropout rate
+    "qkv_bias": False           # Query-Key-Value bias
+}
+
+class GPTModel(nn.Module):
     def __init__(self, cfg: dict):
         super().__init__()
 
@@ -32,7 +66,7 @@ class DummyGPTModel(nn.Module):
         )
         self.drop_emb = nn.Dropout(cfg["drop_rate"])
         self.trf_blocks = nn.Sequential(
-            *[DummyTransformerBlock(cfg) for _ in range(cfg["n_layers"])]
+            *[TransformerBlock(cfg) for _ in range(cfg["n_layers"])]
         )
         self.final_norm = LayerNorm(cfg["emb_dim"])
         self.out_layer = nn.Linear(cfg["emb_dim"], cfg["vocab_size"], bias=False)
@@ -46,12 +80,35 @@ class DummyGPTModel(nn.Module):
 
         return logits
 
-class DummyTransformerBlock(nn.Module):
+class TransformerBlock(nn.Module):
     def __init__(self, cfg):
         super().__init__()
-        pass
-
+        self.norm_1 = LayerNorm(cfg["emb_dim"])
+        self.norm_2 = LayerNorm(cfg["emb_dim"])
+        self.drop = nn.Dropout(cfg["drop_rate"])
+        self.feed_forward = FeedForward(cfg)
+        self.attn_layer = MultiHeadAttention(
+            context_length=cfg["context_length"],
+            num_heads=cfg["n_heads"],
+            input_dim=cfg["emb_dim"],
+            output_dim=cfg["emb_dim"],
+            qkv_bias=cfg["qkv_bias"],
+            dropout_rate=cfg["drop_rate"]
+        )
+        
     def forward(self, x):
+        shortcut = x
+        x = self.norm_1(x)
+        x = self.attn_layer(x)
+        x = self.drop(x)
+        x = x + shortcut
+
+        shortcut = x
+        x = self.norm_2(x)
+        x = self.feed_forward(x)
+        x = self.drop(x)
+        x = x + shortcut
+
         return x
 
 class LayerNorm(nn.Module):
@@ -91,10 +148,6 @@ class FeedForward(nn.Module):
 if __name__ == "__main__":
 
     file = "./data/the-verdict.txt"
-    max_length = 1024
-    output_dim = 768
-    batch_size = 4
-    num_heads = 12
 
     if not os.path.isfile(file):
         url = ("https://raw.githubusercontent.com/rasbt/"
@@ -109,32 +162,37 @@ if __name__ == "__main__":
 
     dataloader = create_dataloader(
         text=raw_text,
-        max_length=max_length//2,
-        stride=max_length//2,
-        batch_size=batch_size,
+        max_length=10,
+        stride=10,
+        batch_size=2,
         drop_last=True,
         shuffle=False,
         num_workers=0
     )
 
     
-
-    #attn_layer = MultiHeadAttention(
-    #    context_length=max_length,
-    #    num_heads=num_heads,
-    #    input_dim=output_dim,
-    #    output_dim=output_dim,
-    #)
-
-    #print(dataloader.dataset)
     data_iter = iter(dataloader)
     inputs, targets = next(data_iter)
 
-    #model = DummyGPTModel(GPT_CONFIG_124M)
-    #logits = model(inputs)
+    for model_conf in [CONFIG_GPT_SMALL, CONFIG_GPT_MEDIUM, CONFIG_GPT_LARGE, CONFIG_GPT_XL]:
+        print("Model name: ", model_conf["name"])
 
+        model = GPTModel(model_conf)
+        logits = model(inputs)
 
-    #input_embeddings = emb_layer(inputs)
-    #context_vectors = attn_layer(input_embeddings)
+        print("logits: ", logits.shape)
+        
+        total_params = sum(p.numel() for p in model.parameters())
+        print(f"Total number of parameters: {total_params:,}")
 
-    #print("context_vectors: ", context_vectors.shape)
+        #ff_params = sum(p.numel() for p in model.trf_blocks[0].feed_forward.parameters())
+        #print(f"Feed Forward parameters: {ff_params:,}")
+
+        #ff_params = sum(p.numel() for p in model.trf_blocks[0].attn_layer.parameters())
+        #print(f"Attention Layer parameters: {ff_params:,}")
+
+        total_size_bytes = total_params * 4     # assuming float32, 4 bytes per parameter
+        total_size_mb = total_size_bytes / (1024 * 1024)
+        print(f"Total size of the model: {total_size_mb:.2f} MB")
+        print()
+
