@@ -9,6 +9,8 @@ import torch
 import torch.nn as nn
 
 
+import tiktoken
+
 torch.manual_seed(123)
 
 CONFIG_GPT_SMALL = {
@@ -18,7 +20,9 @@ CONFIG_GPT_SMALL = {
     "emb_dim": 768,             # Embedding dimension
     "n_heads": 12,              # Number of attention heads
     "n_layers": 12,             # Number of layers
-    "drop_rate": 0.1,           # Dropout rate
+    "drop_rate_emb": 0.1,       # Dropout rate embedding layer
+    "drop_rate_attn": 0.1,      # Dropout rate attention module
+    "drop_rate_shortcut": 0.1,  # Dropout rate shortcut layer
     "qkv_bias": False           # Query-Key-Value bias
 }
 
@@ -29,7 +33,9 @@ CONFIG_GPT_MEDIUM = {
     "emb_dim": 1024,            # Embedding dimension
     "n_heads": 16,              # Number of attention heads
     "n_layers": 24,             # Number of layers
-    "drop_rate": 0.1,           # Dropout rate
+    "drop_rate_emb": 0.1,       # Dropout rate embedding layer
+    "drop_rate_attn": 0.1,      # Dropout rate attention module
+    "drop_rate_shortcut": 0.1,  # Dropout rate shortcut layer
     "qkv_bias": False           # Query-Key-Value bias
 }
 
@@ -40,7 +46,9 @@ CONFIG_GPT_LARGE = {
     "emb_dim": 1280,            # Embedding dimension
     "n_heads": 20,              # Number of attention heads
     "n_layers": 36,             # Number of layers
-    "drop_rate": 0.1,           # Dropout rate
+    "drop_rate_emb": 0.1,       # Dropout rate embedding layer
+    "drop_rate_attn": 0.1,      # Dropout rate attention module
+    "drop_rate_shortcut": 0.1,  # Dropout rate shortcut layer
     "qkv_bias": False           # Query-Key-Value bias
 }
 
@@ -51,7 +59,9 @@ CONFIG_GPT_XL = {
     "emb_dim": 1600,            # Embedding dimension
     "n_heads": 25,              # Number of attention heads
     "n_layers": 48,             # Number of layers
-    "drop_rate": 0.1,           # Dropout rate
+    "drop_rate_emb": 0.1,       # Dropout rate embedding layer
+    "drop_rate_attn": 0.1,      # Dropout rate attention module
+    "drop_rate_shortcut": 0.1,  # Dropout rate shortcut layer
     "qkv_bias": False           # Query-Key-Value bias
 }
 
@@ -64,7 +74,7 @@ class GPTModel(nn.Module):
             vocab_size=cfg["vocab_size"],
             output_dim=cfg["emb_dim"]
         )
-        self.drop_emb = nn.Dropout(cfg["drop_rate"])
+        self.drop_emb = nn.Dropout(cfg["drop_rate_emb"])
         self.trf_blocks = nn.Sequential(
             *[TransformerBlock(cfg) for _ in range(cfg["n_layers"])]
         )
@@ -85,7 +95,7 @@ class TransformerBlock(nn.Module):
         super().__init__()
         self.norm_1 = LayerNorm(cfg["emb_dim"])
         self.norm_2 = LayerNorm(cfg["emb_dim"])
-        self.drop = nn.Dropout(cfg["drop_rate"])
+        self.drop = nn.Dropout(cfg["drop_rate_shortcut"])
         self.feed_forward = FeedForward(cfg)
         self.attn_layer = MultiHeadAttention(
             context_length=cfg["context_length"],
@@ -93,7 +103,7 @@ class TransformerBlock(nn.Module):
             input_dim=cfg["emb_dim"],
             output_dim=cfg["emb_dim"],
             qkv_bias=cfg["qkv_bias"],
-            dropout_rate=cfg["drop_rate"]
+            dropout_rate=cfg["drop_rate_attn"]
         )
         
     def forward(self, x):
@@ -145,6 +155,35 @@ class FeedForward(nn.Module):
     def forward(self, x):
         return self.layers(x)
 
+def print_model_size(model_conf, inputs):
+    print("Model name: ", model_conf["name"])
+    
+    model = GPTModel(model_conf)
+    logits = model(inputs)
+
+    print("logits: ", logits.shape)
+    
+    total_params = sum(p.numel() for p in model.parameters())
+    print(f"Total number of parameters: {total_params:,}")
+
+
+    total_size_bytes = total_params * 4     # assuming float32, 4 bytes per parameter
+    total_size_mb = total_size_bytes / (1024 * 1024)
+    print(f"Total size of the model: {total_size_mb:.2f} MB")
+    print()
+
+def generate_text_simple(model, idx, context_size, max_new_tokens):
+    for _ in range(max_new_tokens):
+        context_idx = idx[:, -context_size:]
+        with torch.no_grad():
+            logits = model(context_idx)
+        last_logit = logits[:, -1, :]
+        probas = torch.softmax(last_logit, dim=-1)
+        next_idx = torch.argmax(probas, dim=-1, keepdim=True)
+        idx = torch.cat((idx, next_idx), dim=-1)
+
+    return idx
+
 if __name__ == "__main__":
 
     file = "./data/the-verdict.txt"
@@ -174,25 +213,19 @@ if __name__ == "__main__":
     data_iter = iter(dataloader)
     inputs, targets = next(data_iter)
 
-    for model_conf in [CONFIG_GPT_SMALL, CONFIG_GPT_MEDIUM, CONFIG_GPT_LARGE, CONFIG_GPT_XL]:
-        print("Model name: ", model_conf["name"])
+    #for model_conf in [CONFIG_GPT_SMALL, CONFIG_GPT_MEDIUM, CONFIG_GPT_LARGE, CONFIG_GPT_XL]:
+    #    print_model_size(model_conf, inputs)
 
-        model = GPTModel(model_conf)
-        logits = model(inputs)
+    tokenizer = tiktoken.get_encoding("gpt2")
+    text = "Hello, I am"
 
-        print("logits: ", logits.shape)
-        
-        total_params = sum(p.numel() for p in model.parameters())
-        print(f"Total number of parameters: {total_params:,}")
-
-        #ff_params = sum(p.numel() for p in model.trf_blocks[0].feed_forward.parameters())
-        #print(f"Feed Forward parameters: {ff_params:,}")
-
-        #ff_params = sum(p.numel() for p in model.trf_blocks[0].attn_layer.parameters())
-        #print(f"Attention Layer parameters: {ff_params:,}")
-
-        total_size_bytes = total_params * 4     # assuming float32, 4 bytes per parameter
-        total_size_mb = total_size_bytes / (1024 * 1024)
-        print(f"Total size of the model: {total_size_mb:.2f} MB")
-        print()
+    encoded = tokenizer.encode(text)
+    encoded_tensor = torch.tensor(encoded).unsqueeze(0)   # adding batch dimension
+    print("encoded: ", encoded_tensor)
+    model = GPTModel(CONFIG_GPT_SMALL)
+    model.eval()
+    out = generate_text_simple(model, encoded_tensor, CONFIG_GPT_SMALL["context_length"], 6)
+    print("out: ", out)
+    decoded = tokenizer.decode(out.squeeze(0).tolist())
+    print("decoded: ", decoded)
 
