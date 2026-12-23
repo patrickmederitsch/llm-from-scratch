@@ -80,3 +80,36 @@ def print_model_summary(
     print(f"Non-trainable parameters: {non_trainable_params:,}")
     print(f"Parameter size:           {total_size_mib:.2f} MiB")
     print("-" * 50)
+
+def calc_loss_batch(model, input_batch, target_batch, device="cpu") -> torch.Tensor:
+    input_batch = input_batch.to(device)
+    target_batch = target_batch.to(device)
+
+    logits = model(input_batch)
+    loss = nn.functional.cross_entropy(
+        logits.flatten(0,1), 
+        target_batch.flatten()
+    )
+
+    return loss
+
+def calc_loss_loader(model, dataloader, num_batches=None, device="cpu") -> torch.Tensor:
+
+    if len(dataloader) == 0:
+        return float("nan")
+    elif num_batches is None:
+        num_batches = len(dataloader)
+    else:
+        num_batches = min(num_batches, len(dataloader))
+    
+    total_loss = 0.
+    for i, (input_batch, target_batch) in enumerate(dataloader):
+        if i < num_batches:
+            loss = calc_loss_batch(
+                model, input_batch, target_batch, device
+            )
+            total_loss += loss.item()
+        else:
+            break
+
+    return total_loss / num_batches

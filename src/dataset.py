@@ -19,10 +19,9 @@ class GPTDatasetV1(Dataset):
     def __getitem__(self, idx):
         return self.input_ids[idx], self.target_ids[idx]
 
-def create_dataloader(text, max_length=256, stride=128, batch_size=4, 
+def create_dataloader(text, tokenizer, max_length=256, stride=128, batch_size=4, 
                       drop_last=True, shuffle=True, num_workers=0) -> DataLoader:
 
-    tokenizer = tiktoken.get_encoding("gpt2")
     dataset = GPTDatasetV1(
         text=text,
         tokenizer=tokenizer,
