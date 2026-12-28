@@ -28,7 +28,7 @@ def token_ids_to_text(ids: torch.Tensor, tokenizer) -> str:
         string
     """
     
-    text = tokenizer.decode(ids.squeeze(0).tolist())    # remove batch dimension and convert to list
+    text = tokenizer.decode(ids.squeeze(0).tolist())    # remove batch dimension and convert to list, additionally the tolist() method moves everything to CPU memory
 
     return text
 
@@ -45,10 +45,11 @@ def generate_tokens_greedy(model, idx, context_size, max_new_tokens):
     return idx
 
 def generate_text_simple(model, tokenizer, text, context_size, max_new_tokens):
+    device = next(model.parameters()).device
     id_tensor = text_to_token_ids(
         text, 
         tokenizer
-    )
+    ).to(device)
     
     ids_generated = generate_tokens_greedy(
         model, 
@@ -63,3 +64,13 @@ def generate_text_simple(model, tokenizer, text, context_size, max_new_tokens):
     )
 
     return text
+
+def generate_and_print_sample(model, tokenizer, start_context):
+    model.eval()
+    context_size = model.emb_layer.pos_embedding_layer.weight.shape[0]
+    with torch.no_grad():
+        generated_text = generate_text_simple(
+            model, tokenizer, start_context, context_size, max_new_tokens=50
+        )
+    print(generated_text.replace("\n", " "))
+    model.train()

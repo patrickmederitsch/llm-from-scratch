@@ -113,3 +113,13 @@ def calc_loss_loader(model, dataloader, num_batches=None, device="cpu") -> torch
             break
 
     return total_loss / num_batches
+
+
+def evaluate_model(model, train_loader, val_loader, device, eval_iter):
+    model.eval()
+    with torch.no_grad():
+        train_loss = calc_loss_loader(model, train_loader, num_batches=eval_iter, device=device)
+        val_loss = calc_loss_loader(model, val_loader, num_batches=eval_iter, device=device)
+    model.train()
+
+    return train_loss, val_loss

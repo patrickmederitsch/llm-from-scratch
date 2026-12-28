@@ -1,27 +1,28 @@
 from src.dataset import create_dataloader
 from src.model import GPTModel
-from src.utils import calc_loss_loader
+from src.train import train_model_simple
 
 import json
 import os
 import urllib.request
 
 import torch
-import torch.nn.functional as F
 import tiktoken
-
-torch.manual_seed(123)
-
 
 
 if __name__ == "__main__":
+    torch.manual_seed(123)
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
     with open("configs/gpt_small.json", "r") as f:
-            config = json.load(f)
+        config = json.load(f)
     
     file = "data/the-verdict.txt"
+
     train_ratio = 0.9
     batch_size = 2
+    num_epochs = 10
 
     if not os.path.isfile(file):
         url = ("https://raw.githubusercontent.com/rasbt/"
@@ -62,13 +63,23 @@ if __name__ == "__main__":
     )
 
     model = GPTModel(config)
-
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model.to(device)
 
-    with torch.no_grad():
-        train_loss = calc_loss_loader(model=model, dataloader=train_loader, device=device)
-        val_loss = calc_loss_loader(model=model, dataloader=val_loader, device=device)
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=0.0004, weight_decay=0.1
+    )
 
-    print("Training loss: ", train_loss)
-    print("Validation loss: ", val_loss)
+    train_losses, val_losses, tokens_seen = train_model_simple(
+        model,
+        train_loader,
+        val_loader,
+        optimizer,
+        device,
+        num_epochs,
+        eval_freq=5,
+        eval_iter=5,
+        start_context="Every effort moves you",
+        tokenizer=tokenizer
+    )
+    
