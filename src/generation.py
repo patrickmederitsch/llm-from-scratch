@@ -74,3 +74,57 @@ def generate_and_print_sample(model, tokenizer, start_context):
         )
     print(generated_text.replace("\n", " "))
     model.train()
+
+def softmax_with_temperature(logits, temperature, dim=-1):
+    scaled_logits = logits / temperature
+    return torch.softmax(scaled_logits, dim=dim)
+
+def generate_tokens(model, idx, context_size, max_new_tokens, temperature=0.0, top_k=None, eos_id=None):
+    for _ in range(max_new_tokens):
+        context_idx = idx[:, -context_size:]
+        with torch.no_grad():
+            logits = model(context_idx)
+        logits = logits[:, -1, :]   # shape [batch, context, vocab] -> [batch, vocab]
+        if top_k is not None:
+            top_logits, _ = torch.topk(logits, top_k)
+            logits = torch.where(
+                logits < top_logits[:, -1],    # last element is the smallest of the top k logits, top k logits are returned it descending order
+                torch.tensor(float('-inf')).to(logits.device),
+                logits
+            )
+        if temperature > 0.0:
+            probas = softmax_with_temperature(logits, temperature, dim=-1)
+            next_idx = torch.multinomial(probas, num_samples=1)
+        else:
+            next_idx = torch.argmax(logits, dim=-1, keepdim=True)
+        if next_idx == eos_id:
+            break
+        idx = torch.cat((idx, next_idx), dim=-1)
+
+    return idx
+
+def generate_text(model, tokenizer, text, context_size, max_new_tokens, 
+                  temperature=0.0, top_k=None, eos_id=None):
+    
+    device = next(model.parameters()).device
+    id_tensor = text_to_token_ids(
+        text, 
+        tokenizer
+    ).to(device)
+    
+    ids_generated = generate_tokens(
+        model, 
+        id_tensor,
+        context_size,
+        max_new_tokens,
+        temperature,
+        top_k,
+        eos_id
+    )
+    
+    text = token_ids_to_text(
+        ids_generated,
+        tokenizer
+    )
+
+    return text
