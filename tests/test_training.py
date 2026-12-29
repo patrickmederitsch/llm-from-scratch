@@ -82,4 +82,13 @@ if __name__ == "__main__":
         start_context="Every effort moves you",
         tokenizer=tokenizer
     )
+
+    torch.save({
+        "model_state_dict": model.state_dict(),
+        "optimizer_state_dict": optimizer.state_dict()
+        },
+        "tests/logs/model_and_optimizer.pth"
+    )
+
+    
     
