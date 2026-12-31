@@ -2,13 +2,20 @@ import torch
 import numpy as np
 
 
+@torch.no_grad()
 def assign(left, right):
     if left.shape != right.shape:
         raise ValueError(
             f"Shape mismatch. Left {left.shape}, Right: {right.shape}"
         )
 
-    return torch.nn.Parameter(torch.tensor(right))
+    left.copy_(torch.as_tensor(
+        right,
+        dtype=left.dtype,
+        device=left.device
+    ))
+
+    return left
 
 def load_weights_into_gpt(gpt, params):
 
