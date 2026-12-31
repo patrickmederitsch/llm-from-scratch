@@ -26,3 +26,9 @@ logs/
 # IDE and operating system
 .vscode/
 .DS_Store
+
+# Pretrained GPT-2 models
+124M/
+355M/
+774M/
+1558M/
