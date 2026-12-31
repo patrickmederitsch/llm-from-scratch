@@ -8,5 +8,5 @@
     "drop_rate_emb": 0.1,        
     "drop_rate_attn": 0.1,       
     "drop_rate_shortcut": 0.1,   
-    "qkv_bias": false            
+    "qkv_bias": true            
 }
