@@ -1,0 +1,6 @@
+# Optional: download and convert original GPT-2 TensorFlow checkpoints.
+-r requirements.txt
+numpy
+requests
+tensorflow
+tqdm
